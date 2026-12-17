@@ -21,6 +21,7 @@ pub mod routers;
 pub mod server;
 pub mod service_discovery;
 pub mod session_affinity;
+pub mod tls_listener;
 mod token_estimator;
 pub mod tokenizer;
 pub mod tree;
@@ -94,6 +95,8 @@ struct Router {
     request_timeout_secs: u64,
     listen_backlog: u32,
     sse_forward_stall_timeout_secs: u64,
+    tls_cert_path: Option<String>,
+    tls_key_path: Option<String>,
     request_id_headers: Option<Vec<String>>,
     vllm_pd_disaggregation: bool,
     vllm_discovery_address: Option<String>,
@@ -424,7 +427,9 @@ impl Router {
         prefix_preparation_timeout_ms = 1000,
         listen_backlog = server::DEFAULT_LISTEN_BACKLOG,
         mooncake_store_events = None,
-        sse_forward_stall_timeout_secs = config::DEFAULT_SSE_FORWARD_STALL_TIMEOUT_SECS
+        sse_forward_stall_timeout_secs = config::DEFAULT_SSE_FORWARD_STALL_TIMEOUT_SECS,
+        tls_cert_path = None,
+        tls_key_path = None
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -512,6 +517,8 @@ impl Router {
         listen_backlog: u32,
         mooncake_store_events: Option<String>,
         sse_forward_stall_timeout_secs: u64,
+        tls_cert_path: Option<String>,
+        tls_key_path: Option<String>,
     ) -> PyResult<Self> {
         let session_affinity = match session_affinity.as_str() {
             "off" => config::SessionAffinityMode::Off,
@@ -589,6 +596,8 @@ impl Router {
             request_timeout_secs,
             listen_backlog,
             sse_forward_stall_timeout_secs,
+            tls_cert_path,
+            tls_key_path,
             request_id_headers,
             vllm_pd_disaggregation,
             vllm_discovery_address,
@@ -687,6 +696,8 @@ impl Router {
                 request_timeout_secs: self.request_timeout_secs,
                 pool_idle_timeout_secs: server::DEFAULT_POOL_IDLE_TIMEOUT_SECS,
                 listen_backlog: self.listen_backlog,
+                tls_cert_path: self.tls_cert_path.clone(),
+                tls_key_path: self.tls_key_path.clone(),
                 request_id_headers: self.request_id_headers.clone(),
                 trace_config: if self.enable_trace {
                     Some(config::TraceConfig {

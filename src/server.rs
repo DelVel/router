@@ -843,6 +843,10 @@ pub struct ServerConfig {
     /// connections may wait to be accepted. The kernel caps it at
     /// `net.core.somaxconn`.
     pub listen_backlog: u32,
+    /// PEM certificate chain and private key of the client-facing listener.
+    /// With both set the router serves HTTPS, with neither plain HTTP.
+    pub tls_cert_path: Option<String>,
+    pub tls_key_path: Option<String>,
     pub request_id_headers: Option<Vec<String>>,
     pub trace_config: Option<TraceConfig>,
 }
@@ -1289,12 +1293,32 @@ pub async fn startup(config: ServerConfig) -> Result<(), Box<dyn std::error::Err
     );
 
     let addr = format!("{}:{}", config.host, config.port);
-    let listener = bind_listener(&addr, config.listen_backlog).await?;
-    info!("Starting server on {}", addr);
-    serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
+    match (&config.tls_cert_path, &config.tls_key_path) {
+        (None, None) => {
+            let listener = bind_listener(&addr, config.listen_backlog).await?;
+            info!("Starting server on {}", addr);
+            serve(listener, app)
+                .with_graceful_shutdown(shutdown_signal())
+                .await
+                .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
+        }
+        (Some(cert_path), Some(key_path)) => {
+            let tls_config = crate::tls_listener::load_server_config(cert_path, key_path)?;
+            let tcp_listener = bind_tcp_listener(&addr, config.listen_backlog).await?;
+            let listener = crate::tls_listener::TlsListener::new(tcp_listener, tls_config)?;
+            info!("Starting server on {} (HTTPS)", addr);
+            serve(listener, app)
+                .with_graceful_shutdown(shutdown_signal())
+                .await
+                .map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
+        }
+        _ => {
+            return Err(Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "--tls-cert-path and --tls-key-path must be given together",
+            )));
+        }
+    }
 
     Ok(())
 }

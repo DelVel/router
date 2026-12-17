@@ -379,6 +379,15 @@ struct CliArgs {
     #[arg(long, default_value_t = vllm_router_rs::server::DEFAULT_LISTEN_BACKLOG, value_parser = clap::value_parser!(u32).range(1..=2_147_483_647))]
     listen_backlog: u32,
 
+    /// Serve HTTPS: path of the PEM certificate chain (server certificate
+    /// first). Clients can then verify the router before they send their API key
+    #[arg(long, requires = "tls_key_path")]
+    tls_cert_path: Option<String>,
+
+    /// Path of the PEM private key for --tls-cert-path
+    #[arg(long, requires = "tls_cert_path")]
+    tls_key_path: Option<String>,
+
     /// Maximum number of concurrent requests allowed
     #[arg(long, default_value_t = 32768)]
     max_concurrent_requests: usize,
@@ -798,6 +807,8 @@ impl CliArgs {
             request_timeout_secs: self.request_timeout_secs,
             pool_idle_timeout_secs: self.pool_idle_timeout_secs,
             listen_backlog: self.listen_backlog,
+            tls_cert_path: self.tls_cert_path.clone(),
+            tls_key_path: self.tls_key_path.clone(),
             request_id_headers: if self.request_id_headers.is_empty() {
                 None
             } else {
@@ -921,6 +932,24 @@ Provide --worker-urls or PD flags as usual.",
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_tls_paths_must_be_given_together() {
+        let parse = |extra: &[&str]| {
+            let mut cli = vec!["vllm-router"];
+            cli.extend_from_slice(extra);
+            CliArgs::try_parse_from(cli)
+        };
+        let plain = parse(&[]).unwrap();
+        assert!(plain.tls_cert_path.is_none() && plain.tls_key_path.is_none());
+
+        let tls = parse(&["--tls-cert-path", "cert.pem", "--tls-key-path", "key.pem"]).unwrap();
+        assert_eq!(tls.tls_cert_path.as_deref(), Some("cert.pem"));
+        assert_eq!(tls.tls_key_path.as_deref(), Some("key.pem"));
+
+        assert!(parse(&["--tls-cert-path", "cert.pem"]).is_err());
+        assert!(parse(&["--tls-key-path", "key.pem"]).is_err());
+    }
 
     #[test]
     fn cli_listen_backlog_default_and_range() {

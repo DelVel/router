@@ -104,6 +104,9 @@ class Router:
             at net.core.somaxconn. Default: 128
         sse_forward_stall_timeout_secs: Maximum wait in seconds for downstream SSE
             queue capacity in the Rust router. Default: 120
+        tls_cert_path: Serve HTTPS: path of the PEM certificate chain (server certificate
+            first). Needs tls_key_path. Default: None (plain HTTP)
+        tls_key_path: Path of the PEM private key for tls_cert_path. Default: None
         max_concurrent_requests: Maximum number of concurrent requests allowed for rate limiting. Default: 256
         queue_size: Queue size for pending requests when max concurrent limit reached (0 = no queue, return 429 immediately). Default: 100
         queue_timeout_secs: Maximum time (in seconds) a request can wait in queue before timing out. Default: 60

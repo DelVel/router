@@ -18,6 +18,39 @@ from vllm_router.router import Router, policy_from_str
 pytestmark = [pytest.mark.ready, pytest.mark.cpu]
 
 
+class TestTlsArgs:
+    def test_default_is_plain_http(self):
+        args = parse_router_args([])
+        assert args.tls_cert_path is None
+        assert args.tls_key_path is None
+        args._validate_router_args()
+
+    @pytest.mark.parametrize("use_prefix", [False, True])
+    def test_cli_options(self, use_prefix):
+        prefix = "--router-" if use_prefix else "--"
+        parser = argparse.ArgumentParser()
+        RouterArgs.add_cli_args(parser, use_router_prefix=use_prefix)
+        namespace = parser.parse_args(
+            [f"{prefix}tls-cert-path", "cert.pem", f"{prefix}tls-key-path", "key.pem"]
+        )
+        router_args = RouterArgs.from_cli_args(namespace, use_router_prefix=use_prefix)
+        assert router_args.tls_cert_path == "cert.pem"
+        assert router_args.tls_key_path == "key.pem"
+        router_args._validate_router_args()
+
+    @pytest.mark.parametrize("field", ["tls_cert_path", "tls_key_path"])
+    def test_rejects_one_path_without_the_other(self, field):
+        with pytest.raises(ValueError, match="must be given together"):
+            RouterArgs(**{field: "file.pem"})._validate_router_args()
+
+    def test_are_appended_after_existing_fields(self):
+        import dataclasses
+
+        names = [field.name for field in dataclasses.fields(RouterArgs)]
+        assert names.index("tls_cert_path") > names.index("sse_forward_stall_timeout_secs")
+        assert names.index("tls_key_path") > names.index("sse_forward_stall_timeout_secs")
+
+
 class TestListenBacklogArg:
     def test_default_keeps_existing_backlog(self):
         assert RouterArgs().listen_backlog == 128

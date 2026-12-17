@@ -117,6 +117,10 @@ class RouterArgs:
     mooncake_store_events: Optional[str] = None
     # Maximum wait for a frame to enter the Rust router's downstream SSE queue.
     sse_forward_stall_timeout_secs: int = 120
+    # Serve HTTPS with this PEM certificate chain and private key (both or neither).
+    # Appended for the same positional-binding reason as above.
+    tls_cert_path: Optional[str] = None
+    tls_key_path: Optional[str] = None
 
     @staticmethod
     def add_cli_args(
@@ -568,6 +572,18 @@ class RouterArgs:
             default=RouterArgs.sse_forward_stall_timeout_secs,
             help="Maximum time in seconds for an SSE frame to wait for downstream queue capacity",
         )
+        parser.add_argument(
+            f"--{prefix}tls-cert-path",
+            type=str,
+            default=RouterArgs.tls_cert_path,
+            help="Serve HTTPS: path of the PEM certificate chain (server certificate first). Clients can then verify the router before they send their API key. Needs --tls-key-path",
+        )
+        parser.add_argument(
+            f"--{prefix}tls-key-path",
+            type=str,
+            default=RouterArgs.tls_key_path,
+            help="Path of the PEM private key for --tls-cert-path",
+        )
         # Retry configuration
         parser.add_argument(
             f"--{prefix}retry-max-retries",
@@ -737,6 +753,8 @@ class RouterArgs:
             raise ValueError("listen_backlog must be between 1 and 2147483647")
         if self.sse_forward_stall_timeout_secs <= 0:
             raise ValueError("sse_forward_stall_timeout_secs must be > 0")
+        if (self.tls_cert_path is None) != (self.tls_key_path is None):
+            raise ValueError("tls_cert_path and tls_key_path must be given together")
 
         if self.kv_aware_session_affinity_ttl_secs is not None and not (
             1 <= self.kv_aware_session_affinity_ttl_secs <= 31_536_000
