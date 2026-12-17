@@ -3946,6 +3946,10 @@ impl RouterTrait for VllmPDRouter {
         "vllm_pd"
     }
 
+    fn is_pd_mode(&self) -> bool {
+        true
+    }
+
     fn readiness(&self) -> Response {
         self.pd_router.readiness()
     }

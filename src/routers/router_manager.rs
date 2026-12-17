@@ -1097,6 +1097,52 @@ mod tests {
         server.abort();
     }
 
+    /// With `--enable-igw` the manager holds a regular router and the vLLM PD
+    /// router. Requests it cannot route by model (`/score`, `/pooling`,
+    /// `/tokenize`, ...) go to the regular router unless the client asks for PD.
+    #[tokio::test]
+    async fn request_without_model_goes_to_regular_router_unless_pd_is_preferred() {
+        let ctx = Arc::new(
+            crate::server::AppContext::new(
+                RouterConfig::default(),
+                reqwest::Client::new(),
+                64,
+                None,
+                vec![],
+            )
+            .unwrap(),
+        );
+        let regular: Arc<dyn RouterTrait> = Arc::new(
+            crate::routers::http::router::Router::new(vec![], &ctx)
+                .await
+                .unwrap(),
+        );
+        let pd: Arc<dyn RouterTrait> = Arc::new(
+            crate::routers::http::vllm_pd_router::VllmPDRouter::new(vec![], vec![], None, &ctx)
+                .await
+                .unwrap(),
+        );
+        assert!(!regular.is_pd_mode());
+        assert!(pd.is_pd_mode());
+
+        let mut prefer_pd = HeaderMap::new();
+        prefer_pd.insert("x-prefer-pd", "true".parse().unwrap());
+        // The manager iterates its routers in an order that is random per map, so
+        // one manager is not enough to see that the choice does not depend on it.
+        for _ in 0..32 {
+            let manager = manager_with_models(&[]);
+            manager.register_router(RouterId::new("http-regular".to_string()), regular.clone());
+            manager.register_router(RouterId::new("http-pd".to_string()), pd.clone());
+
+            let chosen = manager.select_router_for_request(None, None).unwrap();
+            assert_eq!(chosen.router_type(), "regular");
+            let chosen = manager
+                .select_router_for_request(Some(&prefer_pd), None)
+                .unwrap();
+            assert_eq!(chosen.router_type(), "vllm_pd");
+        }
+    }
+
     fn manager_with_models(models: &[&str]) -> RouterManager {
         let registry = Arc::new(WorkerRegistry::new());
         for model in models {

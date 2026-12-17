@@ -25,7 +25,10 @@ fn invalid_input(message: String) -> io::Error {
 }
 
 /// Read a PEM certificate chain (server certificate first) and its PEM private key.
-pub fn load_server_config(cert_path: &str, key_path: &str) -> io::Result<Arc<rustls::ServerConfig>> {
+pub fn load_server_config(
+    cert_path: &str,
+    key_path: &str,
+) -> io::Result<Arc<rustls::ServerConfig>> {
     let certs = CertificateDer::pem_file_iter(cert_path)
         .and_then(|certs| certs.collect::<Result<Vec<_>, _>>())
         .map_err(|err| invalid_input(format!("--tls-cert-path {cert_path}: {err}")))?;
@@ -200,7 +203,9 @@ mod tests {
         let cert = test_cert();
         let addr = serve_hello(&cert).await;
 
-        let response = get_over_tls(&connector(&cert.cert_pem), addr).await.unwrap();
+        let response = get_over_tls(&connector(&cert.cert_pem), addr)
+            .await
+            .unwrap();
 
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.ends_with("hello"), "{response}");
@@ -235,7 +240,9 @@ mod tests {
         let _ = plain.read_to_end(&mut answer).await;
         assert!(!String::from_utf8_lossy(&answer).contains("hello"));
 
-        let response = get_over_tls(&connector(&cert.cert_pem), addr).await.unwrap();
+        let response = get_over_tls(&connector(&cert.cert_pem), addr)
+            .await
+            .unwrap();
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     }
 
